@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createTestHarness } from '@chrischall/mcp-utils/test';
+import {
+  createTestHarness,
+  expectMintHintContract,
+  listRegisteredTools,
+  mintHintReport,
+  type ListedTool,
+} from '@chrischall/mcp-utils/test';
 import { registerParkTools, scheduleBriefLine } from '../../src/tools/parks.js';
 import { registerWaitTimeTools } from '../../src/tools/waittimes.js';
 import { registerAttractionTools } from '../../src/tools/attractions.js';
@@ -8,108 +14,60 @@ import { makeDirectory } from '../_fixtures.js';
 
 /**
  * Context-group hints (`_meta.mint`, the mcp-host context-groups contract),
- * read off `tools/list` — what a host sees.
+ * read off `tools/list` — what a host sees. The contract rules (keys,
+ * vocabulary, alias limits, canonical only on a read-only whats-* tool, at
+ * most one canonical per intent, healthcheck unhinted) are the /test kit's;
+ * this file keeps only the decisions: which intent each tool answers.
  */
-type Listed = {
-  name: string;
-  inputSchema: { properties?: Record<string, Record<string, unknown>> };
-  annotations?: { readOnlyHint?: boolean };
-  _meta?: { mint?: Record<string, unknown> };
+const OPTS = { prefix: 'sixflags', domain: 'travel' } as const;
+
+/** The tools answering each intent — this table is the assertion. */
+const EXPECTED_BY_INTENT: Record<string, string[]> = {
+  lookup: ['sixflags_list_parks', 'sixflags_get_wait_times', 'sixflags_suggest_next', 'sixflags_list_attractions'],
+  'whats-on': ['sixflags_get_park_schedule', 'sixflags_get_shows'],
 };
 
-const DOMAINS = ['school', 'home', 'work', 'family', 'health', 'money', 'travel', 'food'];
-const INTENTS = ['whats-new', 'whats-due', 'whats-on', 'lookup', 'turn-on-off', 'send', 'change', 'other'];
-const KEYS = ['domain', 'intent', 'canonical', 'subject', 'when', 'aliases'];
-const CANONICAL_INTENTS = ['whats-new', 'whats-due', 'whats-on'];
-
-/** The intent every tool declares — this table is the assertion. */
-const EXPECTED_INTENT: Record<string, string> = {
-  sixflags_list_parks: 'lookup',
-  sixflags_get_park_schedule: 'whats-on',
-  sixflags_get_wait_times: 'lookup',
-  sixflags_suggest_next: 'lookup',
-  sixflags_list_attractions: 'lookup',
-  sixflags_get_shows: 'whats-on',
-};
-
-async function served(): Promise<Listed[]> {
+async function served(): Promise<ListedTool[]> {
   const { directory } = makeDirectory();
-  const h = await createTestHarness((s) => {
-    registerParkTools(s, directory);
-    registerWaitTimeTools(s, directory);
-    registerAttractionTools(s, directory);
-    registerHealthTools(s, directory);
-  });
-  const { tools } = await h.client.listTools();
-  await h.close();
-  return tools as Listed[];
+  return listRegisteredTools([
+    (s) => registerParkTools(s, directory),
+    (s) => registerWaitTimeTools(s, directory),
+    (s) => registerAttractionTools(s, directory),
+    (s) => registerHealthTools(s, directory),
+  ]);
 }
+
+const mintOf = (t: ListedTool | undefined) => t?._meta?.mint as Record<string, unknown> | undefined;
 
 afterEach(() => vi.useRealTimers());
 
 describe('_meta.mint on tools/list', () => {
-  it('every tool except the healthcheck is hinted, and the table names them all', async () => {
+  it('meets the host contract: every tool but the healthcheck hinted, domain travel', async () => {
     const tools = await served();
-    const hinted = tools.filter((t) => !t.name.endsWith('_healthcheck'));
-    expect(hinted.map((t) => t.name).sort()).toEqual(Object.keys(EXPECTED_INTENT).sort());
-    expect(tools.find((t) => t.name === 'sixflags_healthcheck')?._meta?.mint).toBeUndefined();
+    expectMintHintContract(tools, OPTS);
+    expect(mintOf(tools.find((t) => t.name === 'sixflags_healthcheck'))).toBeUndefined();
   });
 
-  it.each(Object.entries(EXPECTED_INTENT))('%s declares domain travel and intent %s', async (name, intent) => {
-    const mint = (await served()).find((t) => t.name === name)?._meta?.mint;
-    expect(mint, name).toBeDefined();
-    expect(mint!.domain).toBe('travel');
-    expect(mint!.intent).toBe(intent);
+  it('each tool declares the intent the table names', async () => {
+    const { byIntent } = mintHintReport(await served(), OPTS);
+    const sorted = (r: Record<string, string[]>) =>
+      Object.fromEntries(Object.entries(r).map(([k, v]) => [k, [...v].sort()]));
+    expect(sorted(byIntent)).toEqual(sorted(EXPECTED_BY_INTENT));
   });
 
-  it('every hint is shaped per the host contract', async () => {
-    for (const t of await served()) {
-      if (t.name.endsWith('_healthcheck')) continue;
-      const m = t._meta!.mint!;
-      const props = t.inputSchema.properties ?? {};
-      expect(Object.keys(m).filter((k) => !KEYS.includes(k)), t.name).toEqual([]);
-      expect(DOMAINS, t.name).toContain(m.domain);
-      expect(INTENTS, t.name).toContain(m.intent);
-      if ('canonical' in m) {
-        expect(m.canonical, t.name).toBe(true);
-        expect(t.annotations?.readOnlyHint, t.name).toBe(true);
-        expect(CANONICAL_INTENTS, t.name).toContain(m.intent);
-      }
-      if ('subject' in m) expect(props, t.name).toHaveProperty(m.subject as string);
-      if ('when' in m) {
-        const when = m.when as Record<string, string>;
-        expect(Object.keys(when).sort(), t.name).toEqual(['end', 'start']);
-        expect(props, t.name).toHaveProperty(when.start);
-        expect(props, t.name).toHaveProperty(when.end);
-      }
-      if ('aliases' in m) {
-        const aliases = m.aliases as string[];
-        expect(aliases.length, t.name).toBeLessThanOrEqual(8);
-        for (const a of aliases) {
-          expect(a.length, t.name).toBeLessThanOrEqual(40);
-          expect(a, t.name).toBe(a.toLowerCase());
-          expect(a.startsWith('sixflags_'), t.name).toBe(false);
-        }
-      }
-    }
-  });
-
-  it('at most one canonical read per what’s-new / what’s-due / what’s-on: the park schedule for what’s-on', async () => {
-    const canonical = (await served())
-      .filter((t) => t._meta?.mint?.canonical === true)
-      .map((t) => [t.name, t._meta!.mint!.intent]);
-    expect(canonical).toEqual([['sixflags_get_park_schedule', 'whats-on']]);
-    for (const intent of CANONICAL_INTENTS) {
-      expect(canonical.filter(([, i]) => i === intent).length, intent).toBeLessThanOrEqual(1);
-    }
+  it('the one canonical read is the park schedule, for what’s-on', async () => {
+    const tools = await served();
+    expect(mintHintReport(tools, OPTS).canonical).toEqual(['sixflags_get_park_schedule']);
+    expect(mintOf(tools.find((t) => t.name === 'sixflags_get_park_schedule'))?.intent).toBe('whats-on');
   });
 
   it('the canonical schedule takes no subject (the chain’s parks are not the person’s subjects) and no range', async () => {
     const t = (await served()).find((x) => x.name === 'sixflags_get_park_schedule')!;
-    expect(t._meta?.mint).not.toHaveProperty('subject');
-    expect(t._meta?.mint).not.toHaveProperty('when');
-    expect(t.inputSchema.properties).toHaveProperty('view');
-    expect(t.inputSchema.properties!.view.enum).toEqual(['full', 'brief']);
+    expect(mintOf(t)).not.toHaveProperty('subject');
+    expect(mintOf(t)).not.toHaveProperty('when');
+    const props = t.inputSchema?.properties as Record<string, { enum?: string[] }>;
+    expect(props).toHaveProperty('view');
+    expect(props.view!.enum).toEqual(['full', 'brief']);
   });
 });
 
@@ -176,6 +134,14 @@ describe('sixflags_get_park_schedule view: brief', () => {
     expect(scheduleBriefLine('Carowinds -- x', { date: '2026-07-18', type: 'INFO' })).toBe(
       'Carowinds -- x — 2026-07-18 — info',
     );
+    // A bare `--` title would read `-- — 2026-07-18 — …`, a note line.
+    expect(scheduleBriefLine('--', { date: '2026-07-18', type: 'INFO' })).toBe('\\-- — 2026-07-18 — info');
+  });
+
+  it('flattens the operator’s text onto one line (newlines and whitespace runs collapse)', () => {
+    expect(
+      scheduleBriefLine('Carowinds', { date: '2026-07-18', type: 'INFO', description: 'Early\nEntry   for\tmembers' }),
+    ).toBe('Carowinds: Early Entry for members — 2026-07-18 — info');
   });
 
   it('cuts the line as a WHOLE, title first: an overlong status is cut too once the title is at its floor', () => {

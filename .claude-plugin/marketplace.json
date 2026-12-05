@@ -1,7 +1,7 @@
 {
   "name": "chrischall",
   "owner": {
-    "name": "Chris Chall",
+    "name": "Chris Hall",
     "email": "chris.c.hall@gmail.com"
   },
   "metadata": {
@@ -16,7 +16,7 @@
       "description": "Six Flags tools for Claude — live wait times, park hours, shows, and day planning for Carowinds and the whole chain",
       "version": "2.2.1",
       "author": {
-        "name": "Chris Chall"
+        "name": "Chris Hall"
       },
       "homepage": "https://github.com/chrischall/sixflags-mcp",
       "repository": "https://github.com/chrischall/sixflags-mcp",

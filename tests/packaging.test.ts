@@ -1,23 +1,20 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { checkPackaging, checkReleaseFiles } from '@chrischall/mcp-utils/test';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const root = join(import.meta.dirname, '..');
 
-// Claude Code reads a plugin's MCP config from `mcpServers`; an `mcp` key is
-// silently ignored (`claude plugin validate` reports "Unknown field 'mcp'").
-describe('Claude Code plugin manifest', () => {
-  const plugin = JSON.parse(
-    readFileSync(join(root, '.claude-plugin', 'plugin.json'), 'utf8'),
-  ) as Record<string, unknown>;
-
-  it('declares its MCP config under mcpServers, not mcp', () => {
-    expect(plugin).not.toHaveProperty('mcp');
-    expect(typeof plugin.mcpServers).toBe('string');
+describe('packaging', () => {
+  // manifest.json against the current mcpb schema and node floor, server.json
+  // against the registry schema, and the Claude Code plugin's `mcpServers`
+  // (an `mcp` key is silently ignored) pointing at a file that exists.
+  it('manifest, server.json and plugin files are well-formed', () => {
+    expect(checkPackaging({ root })).toEqual([]);
   });
 
-  it('points mcpServers at a file that exists', () => {
-    expect(existsSync(join(root, plugin.mcpServers as string))).toBe(true);
+  // Every version-carrying file is registered in release-please's
+  // extra-files, so a release bumps them all.
+  it('release-please bumps every version-carrying file', () => {
+    expect(checkReleaseFiles({ root })).toEqual([]);
   });
 });

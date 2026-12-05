@@ -9,7 +9,7 @@ describe('SixFlagsClient', () => {
 
   it('routes requests through an injected fetch and returns parsed JSON', async () => {
     const fetchImpl = vi.fn(
-      async () =>
+      async (_url: string | URL, _init?: RequestInit) =>
         new Response(JSON.stringify({ destinations: [] }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
@@ -20,7 +20,7 @@ describe('SixFlagsClient', () => {
 
     expect(data).toEqual({ destinations: [] });
     expect(fetchImpl).toHaveBeenCalledOnce();
-    const url = (fetchImpl.mock.calls[0]![0] as URL | string).toString();
+    const url = fetchImpl.mock.calls[0]![0].toString();
     expect(url).toBe('https://api.themeparks.wiki/v1/destinations');
   });
 
