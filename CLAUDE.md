@@ -5,8 +5,9 @@ MCP server for **Six Flags** theme parks — live wait times, park hours, show s
 ## Commands
 
 ```bash
-npm run build          # tsc → dist/, then esbuild bundle → dist/bundle.js
-npm test               # vitest run
+npm run build          # tsc → dist/, then mcp-utils-bundle → dist/bundle.js
+npm run skills:check   # generated SKILL.md sections are current (after a build)
+npm test               # typecheck (src + tests, tsconfig.test.json) + vitest run
 npm run test:coverage  # vitest with the 100% coverage gate (CI)
 npm run test:watch     # vitest in watch mode
 npm run dev            # node --env-file=.env dist/index.js (requires a build)
@@ -30,7 +31,7 @@ src/
     waittimes.ts    sixflags_get_wait_times, sixflags_suggest_next
     attractions.ts  sixflags_list_attractions, sixflags_get_shows
     health.ts       sixflags_healthcheck
-    hints.ts        travelMeta — the `_meta.mint` context-group hint for each tool
+    hints.ts        travelMeta = mintMeta('travel') from @chrischall/mcp-utils/mint
 tests/              mirrors src/; mocks SixFlagsClient.request via vi.spyOn (see tests/_fixtures.ts). server-boot.test.ts drives the real built artifacts.
 ```
 
@@ -57,11 +58,11 @@ Every JSON response is validated at the call site with `parseLenient(schema, raw
 
 There is **no `view: compact | full` parameter here, and that is a decision, not an omission.** The fleet's `view` rung strips image/avatar URLs out of an upstream payload that a server hands back close to verbatim. No tool in this repo does that: all seven reads re-project themeparks.wiki's response field by field into a fresh object literal (`parks.ts`, `waittimes.ts`, `attractions.ts`, `health.ts`), and none of those literals carries a media field — themeparks.wiki's `/v1/destinations`, `/v1/entity/{id}/children`, `/v1/entity/{id}/schedule` and `/v1/entity/{id}/live` emit none. A `view` here would be a parameter whose `compact` and `full` rungs are byte-identical, which is worse than no parameter: it advertises a saving it cannot make. A `src/view.ts` was added by a fleet rollout and removed for exactly this reason; if a future endpoint does start returning media URLs, re-add it wired to *that* tool rather than to all of them.
 
-The one `view` that does exist is different in kind: `sixflags_get_park_schedule` takes `view: full | brief`, the mcp-host context-groups contract for a canonical read. `brief` is not a trimmed payload but a different answer — one line per schedule entry, `title — <date> — <status>`, ≤ 120 chars (`scheduleBriefLine` in `tools/parks.ts`), carried as the untrusted-data envelope's `data: string[]` (park-written titles), with the single note line `-- none` for an empty window and a `\` escape on a title that itself starts `-- ` or `\` (the fleet's brief-view contract).
+The one `view` that does exist is different in kind: `sixflags_get_park_schedule` takes `view: full | brief`, the mcp-host context-groups contract for a canonical read. `brief` is not a trimmed payload but a different answer — one line per schedule entry, `title — <date> — <status>`, ≤ 120 chars (`scheduleBriefLine` in `tools/parks.ts`, built on mcp-utils' `briefLine`/`briefResult`), carried as the untrusted-data envelope's `data: string[]` (park-written titles), with the single note line `-- none` for an empty window and a `\` escape on a note-like title (the fleet's brief-view contract, owned by mcp-utils).
 
 ## Context-group hints
 
-Every tool except the healthcheck carries `_meta.mint` (`travelMeta` in `tools/hints.ts`): domain `travel`, an intent, and spoken aliases. `sixflags_get_park_schedule` is the one canonical read (`whats-on`, with `view: brief`); it has no `subject` (the chain's parks are a public directory, not the person's subjects) and no `when` (it takes `days`, not a start/end range). `tests/tools/mint-hints.test.ts` holds the rules against the served tool list — a new tool must be added to its intent table.
+Every tool except the healthcheck carries `_meta.mint` (`travelMeta` in `tools/hints.ts`): domain `travel`, an intent, and spoken aliases. `sixflags_get_park_schedule` is the one canonical read (`whats-on`, with `view: brief`); it has no `subject` (the chain's parks are a public directory, not the person's subjects) and no `when` (it takes `days`, not a start/end range). `tests/tools/mint-hints.test.ts` runs the mcp-utils `/test` hint contract over the served tool list and keeps the intent table — a new tool must be added to it.
 
 ## Park resolution
 
@@ -81,15 +82,12 @@ SIXFLAGS_USER_AGENT           Optional. User-Agent sent to themeparks.wiki. Defa
 
 ## Testing
 
-`vitest.config.ts` (`npm test` / `npm run test:coverage`, the CI gate) runs the node suite and enforces 100% line/branch/function/statement coverage on `src/**`, excluding only the entry point (`src/index.ts`). No real network — `SixFlagsClient.request` is mocked via `vi.spyOn` (`tests/_fixtures.ts` provides a `makeDirectory` helper that routes stubbed responses by path). `tests/server-boot.test.ts` spawns the real `dist/index.js` and the no-`node_modules` `dist/bundle.js` and drives the `initialize` + `tools/list` handshake (catches eager-import crashes / a wrong `bin` path). `tests/version-sync.test.ts` guards the release-please version markers.
+`vitest.config.ts` (`npm test` / `npm run test:coverage`, the CI gate) runs the node suite and enforces 100% line/branch/function/statement coverage on `src/**`, excluding only the entry point (`src/index.ts`). No real network — `SixFlagsClient.request` is mocked via `vi.spyOn` (`tests/_fixtures.ts` provides a `makeDirectory` helper that routes stubbed responses by path). Contract tests come from `@chrischall/mcp-utils/test`: `tests/server-boot.test.ts` (`defineServerBootSuite` — spawns the real `dist/index.js` and the no-`node_modules` `dist/bundle.js`; plus the manifest roster), `tests/tools/annotations.test.ts`, `tests/packaging.test.ts` (`checkPackaging` / `checkReleaseFiles`) and `tests/version-sync.test.ts`. `vitest.config.ts` is `defineFleetConfig({ coverage100: true })`.
 
 ## Distribution & releases
 
-Packaging: `manifest.json` (mcpb), `server.json` (MCP registry — description **≤ 100 chars**), `.claude-plugin/{plugin,marketplace}.json`, `.mcp.json`, `skills/sixflags/SKILL.md`, `.mcpbignore`.
+Packaging: `manifest.json` (mcpb), `server.json` (MCP registry), `.claude-plugin/{plugin,marketplace}.json`, `.mcp.json`, `skills/sixflags/SKILL.md`. There is no `.mcpbignore`: the workflows `mcp-publish` action packs its allowlist (manifest.json, the manifest's entry point `dist/bundle.js`, package.json, LICENSE). Versioning, the version-carrying files and registry limits: see `docs/fleet-conventions.md` in `chrischall/workflows`.
 
-Versioning is **release-please** — do NOT hand-bump. The version lives in `package.json`, `src/version.ts` (`// x-release-please-version` marker — both entry points import `VERSION` from it), `manifest.json`, `server.json`, and `.claude-plugin/*`; every one is registered in `release-please-config.json` `extra-files` and `versionSyncTest` guards them. `.release-please-manifest.json` is seeded at `0.0.0`, so the first `feat:` PR ships `v0.1.0`. The release-please workflow's `mcp-publish` step derives the package + skill name from the repo (single `skills/*/SKILL.md` → auto-discovered; no `skill-path` pin needed).
-
-<!-- pr-workflow:v3 -->
 ## Pull requests & release notes
 
 Fleet policy — Conventional-Commit PR titles, labels, the auto-review /
