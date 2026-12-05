@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestHarness } from '@chrischall/mcp-utils/test';
+import { annotationProblems, listRegisteredTools } from '@chrischall/mcp-utils/test';
 import { registerParkTools } from '../../src/tools/parks.js';
 import { registerWaitTimeTools } from '../../src/tools/waittimes.js';
 import { registerAttractionTools } from '../../src/tools/attractions.js';
@@ -7,16 +7,16 @@ import { registerHealthTools } from '../../src/tools/health.js';
 import { makeDirectory } from '../_fixtures.js';
 
 describe('tool annotations', () => {
-  it('marks every tool read-only, idempotent, and open-world (a third-party public API)', async () => {
+  it('meet the fleet annotation rules, and every tool is a read-only, idempotent, open-world read', async () => {
     const { directory } = makeDirectory();
-    const h = await createTestHarness((s) => {
-      registerParkTools(s, directory);
-      registerWaitTimeTools(s, directory);
-      registerAttractionTools(s, directory);
-      registerHealthTools(s, directory);
-    });
-    const { tools } = await h.client.listTools();
+    const tools = await listRegisteredTools([
+      (s) => registerParkTools(s, directory),
+      (s) => registerWaitTimeTools(s, directory),
+      (s) => registerAttractionTools(s, directory),
+      (s) => registerHealthTools(s, directory),
+    ]);
     expect(tools).toHaveLength(7);
+    expect(annotationProblems(tools)).toEqual([]);
     for (const tool of tools) {
       expect(tool.annotations, tool.name).toMatchObject({
         readOnlyHint: true,
@@ -24,6 +24,5 @@ describe('tool annotations', () => {
         openWorldHint: true,
       });
     }
-    await h.close();
   });
 });
