@@ -4,7 +4,7 @@
   "version": "2.2.1",
   "description": "Six Flags tools for Claude — live wait times, park hours, shows, and day planning for Carowinds and the whole chain",
   "author": {
-    "name": "Chris Chall"
+    "name": "Chris Hall"
   },
   "homepage": "https://github.com/chrischall/sixflags-mcp",
   "repository": "https://github.com/chrischall/sixflags-mcp",
