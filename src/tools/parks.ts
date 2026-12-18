@@ -1,5 +1,13 @@
 import { McpServer } from '@modelcontextprotocol/server';
-import { McpToolError, briefDate, briefLine, briefResult } from '@chrischall/mcp-utils';
+import {
+  McpToolError,
+  NO_DATE,
+  briefDate,
+  briefLine,
+  briefResult,
+  briefWindowParams,
+  inBriefWindow,
+} from '@chrischall/mcp-utils';
 import { z } from 'zod';
 import { lenientArray, opt, parseResponse } from '../lenient.js';
 import type { ParkDirectory } from '../parks.js';
@@ -96,6 +104,25 @@ export function scheduleBriefLine(park: string, e: ScheduleBriefEntry): string {
   return briefLine({ title, date: briefDate(e.date), status });
 }
 
+/**
+ * What a ranged answer has to admit beside its entries: the range reaches days
+ * the park has not published (so an empty day is "unknown", not "closed"), and
+ * entries with no readable date, which fall in no range.
+ */
+function rangeNotes(schedule: ScheduleBriefEntry[], start?: string, end?: string): string[] {
+  const all = schedule.map((e) => briefDate(e.date));
+  const days = all.filter((d) => d !== NO_DATE).sort();
+  const first = days.at(0);
+  const last = days.at(-1);
+  const notes: string[] = [];
+  if (first === undefined || last === undefined) notes.push('no schedule published');
+  else if (end !== undefined && end < first) notes.push(`schedule published only from ${first}`);
+  else if ((end ?? start!) > last) notes.push(`schedule published only through ${last}`);
+  const undated = all.length - days.length;
+  if (undated > 0) notes.push(`${undated} undated schedule ${undated === 1 ? 'entry' : 'entries'} not shown`);
+  return notes;
+}
+
 export function registerParkTools(server: McpServer, directory: ParkDirectory): void {
   server.registerTool(
     'sixflags_list_parks',
@@ -149,7 +176,7 @@ export function registerParkTools(server: McpServer, directory: ParkDirectory): 
     'sixflags_get_park_schedule',
     {
       description:
-        'Get operating hours (open/close times) for a Six Flags park, from today forward. Defaults to your home park. Use this to plan what time to arrive and how long you have.',
+        'Get operating hours (open/close times) for a Six Flags park, from today forward, or for a date range (`start`/`end`). Defaults to your home park. Use this to plan what time to arrive and how long you have.',
       inputSchema: z.object({
         park: z
           .string()
@@ -160,24 +187,45 @@ export function registerParkTools(server: McpServer, directory: ParkDirectory): 
           .int()
           .min(1)
           .max(60)
-          .describe('How many days ahead to include (default 10)')
+          .describe('How many days ahead to include (default 10). Ignored when `start` or `end` is given.')
           .optional(),
+        ...briefWindowParams(),
         view: z
           .enum(['full', 'brief'])
           .describe(
             '"full" (default) returns the structured schedule; "brief" returns one line per entry: ' +
               'park — <YYYY-MM-DD> — <open HH:MM–HH:MM | the entry type>, inside the untrusted-data ' +
-              'envelope as `data` (the operator’s own text); an empty window answers the note line `-- none`.',
+              'envelope as `data` (the operator’s own text); an empty window answers the note line `-- none`. ' +
+              'With `start`/`end`, a `-- ` note also says when the range runs past the published schedule.',
           )
           .optional(),
       }),
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
       _meta: travelMeta('whats-on', {
         canonical: true,
+        when: { start: 'start', end: 'end' },
         aliases: ['park hours', 'theme park', 'amusement park', 'open today', 'six flags', 'roller coasters'],
       }),
     },
-    async ({ park, days, view }: { park?: string; days?: number; view?: 'full' | 'brief' }) => {
+    async ({
+      park,
+      days,
+      start,
+      end,
+      view,
+    }: {
+      park?: string;
+      days?: number;
+      start?: string;
+      end?: string;
+      view?: 'full' | 'brief';
+    }) => {
+      if (start !== undefined && end !== undefined && start > end) {
+        throw new McpToolError(`start (${start}) is after end (${end}).`, {
+          hint: 'Pass start on or before end; both days are included.',
+        });
+      }
+      const ranged = start !== undefined || end !== undefined;
       const resolved = await directory.resolve(park);
       const raw = await directory.client.request<unknown>(
         'GET',
@@ -197,15 +245,17 @@ export function registerParkTools(server: McpServer, directory: ParkDirectory): 
       const from = zone ? today : addDays(today, -1);
       const horizon = addDays(today, days ?? 10);
       const entries = data.schedule
-        .filter((e) => e.date >= from && e.date <= horizon)
+        .filter((e) => (ranged ? inBriefWindow(e.date, start, end) : e.date >= from && e.date <= horizon))
         .sort((a, b) => a.date.localeCompare(b.date));
+      const notes = ranged ? rangeNotes(data.schedule, start, end) : [];
 
       if (view === 'brief') {
         const lines = entries.map((e) => scheduleBriefLine(resolved.name, e));
-        return briefResult(lines, { whoWrote: SCHEDULE_BRIEF_WHO_WROTE });
+        return briefResult(lines, { whoWrote: SCHEDULE_BRIEF_WHO_WROTE, header: notes });
       }
 
-      const todayOperating = entries.find((e) => e.date === today && (e.type ?? '') === 'OPERATING');
+      // From the whole schedule: a range need not include today.
+      const todayOperating = data.schedule.find((e) => e.date === today && (e.type ?? '') === 'OPERATING');
 
       return jsonResponse({
         park: { name: resolved.name, parkId: resolved.parkId },
@@ -213,11 +263,12 @@ export function registerParkTools(server: McpServer, directory: ParkDirectory): 
         today: !zone
           ? {
               date: today,
-              note: `The park's timezone is unavailable, so this date is in UTC and the park's local "today" may be ${from} instead; the schedule covers both.`,
+              note: `The park's timezone is unavailable, so this date is in UTC and the park's local "today" may be ${from} instead${ranged ? '' : '; the schedule covers both'}.`,
             }
           : todayOperating
             ? { date: today, opening: todayOperating.openingTime, closing: todayOperating.closingTime }
             : { date: today, note: 'No operating hours listed for today (the park may be closed).' },
+        ...(notes.length > 0 ? { note: notes.join('; ') } : {}),
         schedule: entries.map((e) => ({
           date: e.date,
           type: e.type ?? null,

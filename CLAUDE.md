@@ -62,7 +62,7 @@ The one `view` that does exist is different in kind: `sixflags_get_park_schedule
 
 ## Context-group hints
 
-Every tool except the healthcheck carries `_meta.mint` (`travelMeta` in `tools/hints.ts`): domain `travel`, an intent, and spoken aliases. `sixflags_get_park_schedule` is the one canonical read (`whats-on`, with `view: brief`); it has no `subject` (the chain's parks are a public directory, not the person's subjects) and no `when` (it takes `days`, not a start/end range). `tests/tools/mint-hints.test.ts` runs the mcp-utils `/test` hint contract over the served tool list and keeps the intent table — a new tool must be added to it.
+Every tool except the healthcheck carries `_meta.mint` (`travelMeta` in `tools/hints.ts`): domain `travel`, an intent, and spoken aliases. `sixflags_get_park_schedule` is the one canonical read (`whats-on`, with `view: brief`); it has no `subject` (the chain's parks are a public directory, not the person's subjects) and is **ranged**: `when` names its inclusive `start`/`end` arguments, which replace the `days` window when either is given. Upstream takes no date parameter that we use, so the range filters the one `/schedule` response, and `rangeNotes` (`tools/parks.ts`) says when it runs outside the published days or leaves out undated entries. `tests/tools/mint-hints.test.ts` runs the mcp-utils `/test` hint contract over the served tool list and keeps the intent table and each canonical read's ranged/standing decision — a new tool must be added to it.
 
 ## Park resolution
 

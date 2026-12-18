@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createTestHarness,
+  expectCanonicalReadContract,
   expectMintHintContract,
   listRegisteredTools,
   mintHintReport,
@@ -61,10 +62,15 @@ describe('_meta.mint on tools/list', () => {
     expect(mintOf(tools.find((t) => t.name === 'sixflags_get_park_schedule'))?.intent).toBe('whats-on');
   });
 
-  it('the canonical schedule takes no subject (the chain’s parks are not the person’s subjects) and no range', async () => {
+  it('every canonical read has a recorded decision: the schedule is ranged', async () => {
+    const tools = await served();
+    expectCanonicalReadContract(tools, { sixflags_get_park_schedule: 'ranged' });
+    expect(mintOf(tools.find((t) => t.name === 'sixflags_get_park_schedule'))?.when).toEqual({ start: 'start', end: 'end' });
+  });
+
+  it('the canonical schedule takes no subject (the chain’s parks are not the person’s subjects)', async () => {
     const t = (await served()).find((x) => x.name === 'sixflags_get_park_schedule')!;
     expect(mintOf(t)).not.toHaveProperty('subject');
-    expect(mintOf(t)).not.toHaveProperty('when');
     const props = t.inputSchema?.properties as Record<string, { enum?: string[] }>;
     expect(props).toHaveProperty('view');
     expect(props.view!.enum).toEqual(['full', 'brief']);

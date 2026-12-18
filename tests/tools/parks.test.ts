@@ -145,3 +145,119 @@ describe('sixflags_get_park_schedule', () => {
     });
   }
 });
+
+describe('sixflags_get_park_schedule with a start/end range', () => {
+  /** Today is 2026-07-18 in the park; the fixture publishes 07-01 to 07-25. */
+  async function schedule(args: Record<string, unknown>, overrides = {}) {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-18T14:00:00Z'));
+    const h = await harnessFor(overrides);
+    const res = await h.callTool('sixflags_get_park_schedule', args);
+    await h.close();
+    return res;
+  }
+  const brief = async (args: Record<string, unknown>, overrides = {}) =>
+    parseToolResult<{ data: string[] }>(await schedule({ view: 'brief', ...args }, overrides)).data;
+
+  interface Full {
+    today: { date: string; opening?: string; note?: string };
+    note?: string;
+    schedule: { date: string }[];
+  }
+  const full = async (args: Record<string, unknown>, overrides = {}) =>
+    parseToolResult<Full>(await schedule(args, overrides));
+
+  it('keeps both end days and drops the days outside', async () => {
+    expect(await brief({ start: '2026-07-19', end: '2026-07-25' })).toEqual([
+      'Carowinds — 2026-07-19 — open 10:00–21:00',
+      'Carowinds — 2026-07-25 — open 10:00–20:00',
+    ]);
+    expect(await brief({ start: '2026-07-20', end: '2026-07-24' })).toEqual(['-- none']);
+    expect(await brief({ start: '2026-07-19', end: '2026-07-19' })).toEqual([
+      'Carowinds — 2026-07-19 — open 10:00–21:00',
+    ]);
+  });
+
+  it('leaves an omitted end open, and reaches days already past', async () => {
+    expect((await full({ start: '2026-07-19' })).schedule.map((s) => s.date)).toEqual(['2026-07-19', '2026-07-25']);
+    expect((await full({ end: '2026-07-18' })).schedule.map((s) => s.date)).toEqual([
+      '2026-07-01',
+      '2026-07-18',
+      '2026-07-18',
+    ]);
+  });
+
+  it('ignores `days` once a range is given', async () => {
+    expect((await full({ start: '2026-07-19', end: '2026-07-25', days: 1 })).schedule.map((s) => s.date)).toEqual([
+      '2026-07-19',
+      '2026-07-25',
+    ]);
+  });
+
+  it('still reports today’s hours when today is outside the range', async () => {
+    const data = await full({ start: '2026-07-25', end: '2026-07-25' });
+    expect(data.today).toEqual({
+      date: '2026-07-18',
+      opening: '2026-07-18T10:00:00-04:00',
+      closing: '2026-07-18T22:00:00-04:00',
+    });
+    expect(data).not.toHaveProperty('note');
+  });
+
+  it('says where the published schedule stops when the range runs outside it', async () => {
+    const through = 'schedule published only through 2026-07-25';
+    expect(await brief({ start: '2026-07-25', end: '2026-07-31' })).toEqual([
+      `-- ${through}`,
+      'Carowinds — 2026-07-25 — open 10:00–20:00',
+    ]);
+    expect(await brief({ start: '2026-08-01' })).toEqual([`-- ${through}`, '-- none']);
+    expect((await full({ start: '2026-08-01', end: '2026-08-02' })).note).toBe(through);
+    expect(await brief({ end: '2026-06-30' })).toEqual(['-- schedule published only from 2026-07-01', '-- none']);
+    expect(await brief({ start: '2026-07-18' }, { schedule: { ...scheduleFixture, schedule: [] } })).toEqual([
+      '-- no schedule published',
+      '-- none',
+    ]);
+  });
+
+  it('counts undated entries in one note instead of dropping them silently', async () => {
+    const undated = (n: number) => ({
+      schedule: {
+        ...scheduleFixture,
+        schedule: [...scheduleFixture.schedule, ...Array.from({ length: n }, () => ({ date: '', type: 'INFO' }))],
+      },
+    });
+    const range = { start: '2026-07-19', end: '2026-07-19' };
+    const line = 'Carowinds — 2026-07-19 — open 10:00–21:00';
+    expect(await brief(range, undated(1))).toEqual(['-- 1 undated schedule entry not shown', line]);
+    expect(await brief(range, undated(2))).toEqual(['-- 2 undated schedule entries not shown', line]);
+  });
+
+  it('answers a ranged call exactly even when the park’s timezone is missing', async () => {
+    const { timezone: _tz, ...rest } = scheduleFixture;
+    const data = await full({ start: '2026-07-19', end: '2026-07-19' }, { schedule: rest });
+    expect(data.schedule.map((s) => s.date)).toEqual(['2026-07-19']);
+    expect(data.today.note).toMatch(/timezone/i);
+    // The un-ranged note's promise that the schedule covers both days does not hold here.
+    expect(data.today.note).not.toMatch(/covers both/);
+  });
+
+  it('refuses a reversed range and an impossible date', async () => {
+    const res = await schedule({ start: '2026-07-25', end: '2026-07-19' });
+    expect(res.isError).toBe(true);
+    expect(JSON.stringify(res.content)).toMatch(/2026-07-25.*after.*2026-07-19/);
+    expect((await schedule({ start: '2026-02-30' })).isError).toBe(true);
+  });
+
+  it('with no dates, answers today forward with no notes, as before', async () => {
+    expect(await brief({})).toEqual([
+      'Carowinds — 2026-07-18 — open 10:00–22:00',
+      'Carowinds: Early Entry for members — 2026-07-18 — info',
+      'Carowinds — 2026-07-19 — open 10:00–21:00',
+      'Carowinds — 2026-07-25 — open 10:00–20:00',
+    ]);
+    expect(await full({})).not.toHaveProperty('note');
+    expect(await brief({ days: 60 }, { schedule: { ...scheduleFixture, schedule: [{ date: '', type: 'INFO' }] } })).toEqual([
+      '-- none',
+    ]);
+  });
+});
