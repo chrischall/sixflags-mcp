@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.3.0](https://github.com/chrischall/sixflags-mcp/compare/v2.2.1...v2.3.0) (2026-12-18)
+
+
+### Features
+
+* **schedule:** ask for park hours by date range (start/end) ([#168](https://github.com/chrischall/sixflags-mcp/issues/168)) ([cd6c659](https://github.com/chrischall/sixflags-mcp/commit/cd6c659f7ce6b030dc8adfb8cd7b99d6fca4741d))
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#165](https://github.com/chrischall/sixflags-mcp/issues/165)) ([e2cf302](https://github.com/chrischall/sixflags-mcp/commit/e2cf3029965f727881d740206f13992cc62c37a2))
+* **deps:** bump @chrischall/mcp-utils ([#159](https://github.com/chrischall/sixflags-mcp/issues/159)) ([c49c0e5](https://github.com/chrischall/sixflags-mcp/commit/c49c0e5da22e731a0e2b490f8459f2182a5d26f4))
+* **deps:** bump cross-spawn ([#163](https://github.com/chrischall/sixflags-mcp/issues/163)) ([8e7aee5](https://github.com/chrischall/sixflags-mcp/commit/8e7aee5c7f5bae586fa8eacdb86138f064cdb8ed))
+* **deps:** bump the production-dependencies group across 1 directory with 2 updates ([#167](https://github.com/chrischall/sixflags-mcp/issues/167)) ([828412f](https://github.com/chrischall/sixflags-mcp/commit/828412f3a372396cdc84389667340efb824102f0))
+* **deps:** bump the production-dependencies group with 2 updates ([#157](https://github.com/chrischall/sixflags-mcp/issues/157)) ([f6f30b5](https://github.com/chrischall/sixflags-mcp/commit/f6f30b590a3e27ffd298774817b4330f04d5cfbe))
+
+
+### Documentation
+
+* CLAUDE.md describes the brief answer's envelope and notes ([#153](https://github.com/chrischall/sixflags-mcp/issues/153)) ([0809912](https://github.com/chrischall/sixflags-mcp/commit/08099124ae19c381802382b9ba6eb4aa284dc179))
+
 ## [2.2.1](https://github.com/chrischall/sixflags-mcp/compare/v2.2.0...v2.2.1) (2026-11-04)
 
 
