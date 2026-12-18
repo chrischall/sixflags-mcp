@@ -76,7 +76,7 @@
     },
     {
       "name": "sixflags_get_park_schedule",
-      "description": "Operating hours for a park, today forward"
+      "description": "Operating hours for a park, today forward or for a date range"
     },
     {
       "name": "sixflags_list_attractions",

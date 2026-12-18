@@ -42,7 +42,7 @@ Anywhere else, add it to `.mcp.json` in your project (or `~/.claude.json`):
 
 - **`sixflags_get_wait_times`** — every ride's current standby + single-rider wait and status (operating / closed / down), sorted longest-first, plus a crowd summary (open count, average/longest/shortest wait). Start here.
 - **`sixflags_suggest_next`** — the "what should we ride next?" tool. Ranks currently-open rides by shortest standby wait. Pass `exclude` (rides already ridden), `maxWaitMinutes`, and `limit`. Re-run through the day, adding each finished ride to `exclude`, to keep hopping to the lowest wait.
-- **`sixflags_get_park_schedule`** — operating hours from today forward (`days` to widen the window). Use it to decide when to arrive and how long you've got.
+- **`sixflags_get_park_schedule`** — operating hours from today forward (`days` to widen the window), or for a date range: `start` and `end`, `YYYY-MM-DD`, both inclusive (either may be omitted; `days` is then ignored). Use it to decide when to arrive and how long you've got.
 - **`sixflags_get_shows`** — today's live show schedule (parades, stunt shows, character meets) with showtimes.
 - **`sixflags_list_attractions`** — the full directory of a park's rides (or `type: SHOW`/`RESTAURANT`) with map coordinates. Static metadata; use `get_wait_times` for live status.
 - **`sixflags_list_parks`** — every Six Flags park with its id; `search` to filter. Use when the user names a park other than home, or to look up an id.
@@ -73,7 +73,7 @@ Six Flags is a member of the **travel** group (mcp-host context groups): 6 of 7 
 
 How this server answers its group:
 
-- **Brief view:** `sixflags_get_park_schedule` with `view: "brief"` gives one line per day (`Carowinds — 2026-07-18 — open 10:00–22:00`) inside the untrusted-data envelope's `data` (park names and descriptions are the operator's text), or the single note line `-- none` when nothing is scheduled. It takes no subject: the chain's parks are a public directory, not the person's own, so the group reads the configured home park.
+- **Brief view:** `sixflags_get_park_schedule` with `view: "brief"` gives one line per day (`Carowinds — 2026-07-18 — open 10:00–22:00`) inside the untrusted-data envelope's `data` (park names and descriptions are the operator's text), or the single note line `-- none` when nothing is scheduled. Pass `start`/`end` to ask about particular days; if the range runs outside what the park has published, a note says so (`-- schedule published only through 2026-07-25`), so read a missing day past that date as unknown, not closed. It takes no subject: the chain's parks are a public directory, not the person's own, so the group reads the configured home park.
 - **A compound ask** looks like "is the park open this weekend, and anything else on our trip?" — the group answers the park's days and hours alongside the other travel sources.
 - **No browser needed:** the upstream is a public keyless API, so this source never answers "needs your browser open".
 

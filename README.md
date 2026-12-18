@@ -12,7 +12,7 @@ Data comes from the public [themeparks.wiki](https://themeparks.wiki) API — **
 | --- | --- |
 | `sixflags_get_wait_times` | Every ride's current standby + single-rider wait and status, sorted longest-first, with a crowd summary. |
 | `sixflags_suggest_next` | Ranks currently-open rides by shortest wait — the "what should we ride next?" planner. Supports `exclude`, `maxWaitMinutes`, `limit`. |
-| `sixflags_get_park_schedule` | Operating hours from today forward. |
+| `sixflags_get_park_schedule` | Operating hours from today forward (`days`), or for a date range (`start`/`end`, inclusive `YYYY-MM-DD`). |
 | `sixflags_get_shows` | Today's live show schedule (parades, stunt shows, character meets) with showtimes. |
 | `sixflags_list_attractions` | The full directory of a park's rides / shows / restaurants, with map coordinates. |
 | `sixflags_list_parks` | Every Six Flags park and its id; `search` to filter. |
