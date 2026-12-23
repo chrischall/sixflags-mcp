@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.1](https://github.com/chrischall/sixflags-mcp/compare/v2.3.0...v2.3.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.1 ([#171](https://github.com/chrischall/sixflags-mcp/issues/171)) ([a21dcda](https://github.com/chrischall/sixflags-mcp/commit/a21dcda59224bd4544bdb52fa567301edfbca730))
+* **deps:** bump the MCP SDK to 2.6.0 ([#173](https://github.com/chrischall/sixflags-mcp/issues/173)) ([6d6f05d](https://github.com/chrischall/sixflags-mcp/commit/6d6f05d2769fd2c60375491f6e7c29794c1f0eaa))
+
 ## [2.3.0](https://github.com/chrischall/sixflags-mcp/compare/v2.2.1...v2.3.0) (2026-12-18)
 
 
